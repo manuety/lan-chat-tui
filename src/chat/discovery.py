@@ -307,7 +307,91 @@ async def discover_host(
         sock.close()
 
     if not candidates:
+        tcp_found = await _scan_tcp_subnet(
+            port=2222, ignore_host_id=ignore_host_id
+        )
+        if tcp_found is not None:
+            return tcp_found
         return None
 
     # Deterministic election: earliest host wins.
     return min(candidates.values(), key=lambda h: (h.started_at, h.host_id))
+
+
+async def _probe_tcp_host(
+    ip: str,
+    port: int,
+    ignore_host_id: str | None = None,
+) -> DiscoveredHost | None:
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(ip, port), timeout=0.35
+        )
+    except (OSError, asyncio.TimeoutError):
+        return None
+
+    try:
+        writer.write(b'{"type":"probe"}\n')
+        await writer.drain()
+        line = await asyncio.wait_for(reader.readline(), timeout=0.35)
+        msg = json.loads(line.decode("utf-8", errors="ignore"))
+        if not isinstance(msg, dict) or msg.get("type") != "probe_ack":
+            return None
+        host_id = str(msg.get("host_id") or "")
+        if not host_id or host_id == ignore_host_id:
+            return None
+        ssh_raw = msg.get("ssh_port")
+        return DiscoveredHost(
+            host_id=host_id,
+            ip=ip,
+            port=int(msg.get("port") or port),
+            ssh_port=int(ssh_raw) if ssh_raw else None,
+            host_name=str(msg.get("host_name") or ip),
+            started_at=float(msg.get("started_at") or time.time()),
+            users=int(msg.get("users") or 0),
+        )
+    except (OSError, asyncio.TimeoutError, json.JSONDecodeError, ValueError):
+        return None
+    finally:
+        try:
+            writer.close()
+        except OSError:
+            pass
+
+
+async def _scan_tcp_subnet(
+    port: int = 2222,
+    ignore_host_id: str | None = None,
+) -> DiscoveredHost | None:
+    """Fallback /24 TCP probe on port 2222 when UDP broadcast/multicast is filtered."""
+    local_ip = get_primary_local_ip()
+    if local_ip.startswith("127.") or local_ip.count(".") != 3:
+        return None
+    prefix = local_ip.rsplit(".", 1)[0]
+    ips = [f"{prefix}.{i}" for i in range(1, 255) if f"{prefix}.{i}" != local_ip]
+
+    tasks = [
+        asyncio.create_task(_probe_tcp_host(ip, port, ignore_host_id))
+        for ip in ips
+    ]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    hosts = [r for r in results if isinstance(r, DiscoveredHost)]
+    if not hosts:
+        return None
+    return min(hosts, key=lambda h: (h.started_at, h.host_id))
+
+
+def detect_active_firewall() -> str | None:
+    """Return 'ufw' or 'firewalld' if active on systemd, else None."""
+    for fw in ("ufw", "firewalld"):
+        try:
+            res = subprocess.run(
+                ["systemctl", "is-active", "--quiet", fw],
+                timeout=1.0,
+                check=False,
+            )
+            if res.returncode == 0:
+                return fw
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None

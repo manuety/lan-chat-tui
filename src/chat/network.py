@@ -15,7 +15,14 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from chat.colors import ColorAllocator
-from chat.discovery import DISCOVERY_PORT, DiscoveredHost, DiscoveryResponder, discover_host
+from chat.discovery import (
+    DISCOVERY_PORT,
+    DiscoveredHost,
+    DiscoveryResponder,
+    detect_active_firewall,
+    discover_host,
+    get_primary_local_ip,
+)
 from chat.protocol import (
     MAX_HISTORY,
     decode_message,
@@ -195,6 +202,23 @@ class ChatHost:
         try:
             raw_hello = await asyncio.wait_for(reader.readline(), timeout=10.0)
             hello = decode_message(raw_hello) if raw_hello else None
+            if hello and hello.get("type") == "probe":
+                await self._send_to(
+                    writer,
+                    {
+                        "type": "probe_ack",
+                        "host_id": self.host_id,
+                        "host_name": socket.gethostname(),
+                        "port": self.port,
+                        "ssh_port": self.ssh_port,
+                        "started_at": self._responder.started_at
+                        if self._responder
+                        else time.time(),
+                        "users": len(self._clients),
+                    },
+                )
+                writer.close()
+                return
             if not hello or hello.get("type") != "hello":
                 writer.close()
                 return
@@ -495,12 +519,28 @@ class ChatClient:
                 )
                 target_port = await self.local_host.start()
                 target_ip = "127.0.0.1"
+                lan_ip = get_primary_local_ip()
                 await self.on_event(
                     make_system_event(
-                        f"Nessun host trovato: avviato host locale sulla porta {target_port}/TCP"
+                        f"Nessun host trovato: avviato host locale su {lan_ip}:{target_port}/TCP"
                         + (" (sshd attivo su 22/TCP)." if self.local_host.ssh_port else ".")
                     )
                 )
+                fw = detect_active_firewall()
+                if fw == "ufw":
+                    await self.on_event(
+                        make_system_event(
+                            f"Firewall 'ufw' attivo: se gli altri non si connettono esegui: "
+                            f"sudo ufw allow {target_port}/tcp && sudo ufw allow {self.discovery_port}/udp"
+                        )
+                    )
+                elif fw == "firewalld":
+                    await self.on_event(
+                        make_system_event(
+                            f"Firewall 'firewalld' attivo: se gli altri non si connettono esegui: "
+                            f"sudo firewall-cmd --add-port={target_port}/tcp --add-port={self.discovery_port}/udp"
+                        )
+                    )
             else:
                 target_port = self.local_host.port
                 target_ip = "127.0.0.1"
