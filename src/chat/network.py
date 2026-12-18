@@ -188,10 +188,10 @@ class ChatHost:
         }
         if clean not in existing:
             return clean
-        suffix = 2
-        while f"{clean}_{suffix}" in existing:
+        suffix = 1
+        while f"{clean}{suffix}" in existing:
             suffix += 1
-        return f"{clean}_{suffix}"
+        return f"{clean}{suffix}"
 
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter

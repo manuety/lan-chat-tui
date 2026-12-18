@@ -235,6 +235,7 @@ async def discover_host(
 
     targets = [(brd, discovery_port) for brd in get_broadcast_addresses()]
     targets.append((MULTICAST_GROUP, discovery_port))
+    targets.append(("127.0.0.1", discovery_port))
 
     candidates: dict[str, DiscoveredHost] = {}
 
@@ -365,11 +366,13 @@ async def _scan_tcp_subnet(
     ignore_host_id: str | None = None,
 ) -> DiscoveredHost | None:
     """Fallback /24 TCP probe on port 2222 when UDP broadcast/multicast is filtered."""
+    ips: list[str] = ["127.0.0.1"]
     local_ip = get_primary_local_ip()
-    if local_ip.startswith("127.") or local_ip.count(".") != 3:
-        return None
-    prefix = local_ip.rsplit(".", 1)[0]
-    ips = [f"{prefix}.{i}" for i in range(1, 255) if f"{prefix}.{i}" != local_ip]
+    if not local_ip.startswith("127.") and local_ip.count(".") == 3:
+        prefix = local_ip.rsplit(".", 1)[0]
+        ips.extend(
+            f"{prefix}.{i}" for i in range(1, 255) if f"{prefix}.{i}" != local_ip
+        )
 
     tasks = [
         asyncio.create_task(_probe_tcp_host(ip, port, ignore_host_id))

@@ -50,12 +50,13 @@ def test_host_history_and_chat_relay() -> None:
             echoed = decode_message(await r1.readline())
             assert echoed is not None and echoed["text"] == "Ciao LAN!"
 
-            # Second user joins and receives history
+            # Second user joins with same nick -> becomes manu1
             r2, w2 = await asyncio.open_connection("127.0.0.1", port)
-            w2.write(encode_message({"type": "hello", "nick": "Alby"}))
+            w2.write(encode_message({"type": "hello", "nick": "Manu"}))
             await w2.drain()
             welcome2 = decode_message(await r2.readline())
             assert welcome2 is not None and welcome2["type"] == "welcome"
+            assert welcome2["nick"] == "Manu1"
             assert welcome2["color"] != welcome1["color"]
             texts = [m.get("text") for m in welcome2["history"] if m.get("type") == "chat"]
             assert "Ciao LAN!" in texts
