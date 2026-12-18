@@ -128,10 +128,10 @@ def decode_image_b64(data_b64: str) -> tuple[bytes, int, int]:
 
 def render_halfblock_preview(
     raw_bytes: bytes,
-    max_width: int = 44,
-    max_height_rows: int = 18,
+    max_width: int = 100,
+    max_height_rows: int = 40,
 ) -> Text:
-    """Render an image entirely in memory as Unicode half-block Rich Text."""
+    """Render an image entirely in memory as high-res Unicode half-block Rich Text."""
     with Image.open(io.BytesIO(raw_bytes)) as img:
         rgb = img.convert("RGB")
         orig_w, orig_h = rgb.size

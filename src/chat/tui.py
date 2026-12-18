@@ -32,10 +32,18 @@ def _fmt_ts(ts: float | None) -> str:
 class ImageCard(Vertical):
     """In-memory image preview card with a clickable Save to Downloads button."""
 
-    def __init__(self, image: ReceivedImage, ts: float | None = None) -> None:
+    def __init__(
+        self,
+        image: ReceivedImage,
+        ts: float | None = None,
+        max_width: int = 100,
+        max_height_rows: int = 40,
+    ) -> None:
         super().__init__(classes="image-card")
         self.image = image
         self.ts = ts
+        self.max_width = max_width
+        self.max_height_rows = max_height_rows
 
     def compose(self) -> ComposeResult:
         header = Text()
@@ -49,7 +57,11 @@ class ImageCard(Vertical):
         header.append(f"[{self.image.image_id}]", style="bold cyan")
         yield Static(header, classes="image-header")
 
-        preview = render_halfblock_preview(self.image.raw_bytes)
+        preview = render_halfblock_preview(
+            self.image.raw_bytes,
+            max_width=self.max_width,
+            max_height_rows=self.max_height_rows,
+        )
         yield Static(preview, classes="image-preview")
 
         with Horizontal(classes="image-actions"):
@@ -75,15 +87,16 @@ class ImageCard(Vertical):
 
 
 class ChatInput(Input):
-    """Input widget that intercepts dragged/pasted image paths immediately."""
+    """Input widget that converts dragged/pasted image paths to /img <path>."""
 
     async def _on_paste(self, event: events.Paste) -> None:
-        if extract_image_path(event.text) is not None:
+        img_path = extract_image_path(event.text)
+        if img_path is not None:
             event.stop()
             event.prevent_default()
             app = self.app
             if isinstance(app, ChatApp):
-                await app._send_image_path(event.text)
+                await app._handle_command(f"/img {img_path}")
             return
         await super()._on_paste(event)
 
@@ -335,7 +348,14 @@ class ChatApp(App[None]):
             self._image_order.append(image_id)
 
             scroll = self.query_one("#chat-scroll", VerticalScroll)
-            card = ImageCard(rec, ts=event.get("ts"))
+            avail_w = max(48, (scroll.size.width or self.size.width - 28) - 8)
+            avail_h = max(24, (scroll.size.height or self.size.height - 8) - 8)
+            card = ImageCard(
+                rec,
+                ts=event.get("ts"),
+                max_width=avail_w,
+                max_height_rows=avail_h,
+            )
             await scroll.mount(card)
             scroll.scroll_end(animate=False)
 
@@ -403,9 +423,10 @@ class ChatApp(App[None]):
             return
 
         # Auto-detect dragged/pasted image path BEFORE slash-command check
-        # because absolute Linux paths start with '/'.
-        if extract_image_path(text) is not None:
-            await self._send_image_path(text)
+        # and route it through /img <path>.
+        img_path = extract_image_path(text)
+        if img_path is not None:
+            await self._handle_command(f"/img {img_path}")
             return
 
         if text.startswith("/"):
