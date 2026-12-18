@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from datetime import datetime
 from typing import Any
 
+from rich.console import Console
 from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
@@ -15,11 +17,13 @@ from textual.widgets import Button, Footer, Input, Static
 
 from chat.images import (
     ReceivedImage,
+    build_kitty_graphics_payload,
     decode_image_b64,
     encode_image_to_chunks,
     extract_image_path,
     render_halfblock_preview,
     save_image_to_downloads,
+    supports_kitty_graphics,
 )
 from chat.network import ChatClient
 
@@ -71,8 +75,14 @@ class ImageCard(Vertical):
                 variant="primary",
                 classes="save-btn",
             )
+            yield Button(
+                "Vedi HD",
+                id=f"view-{self.image.image_id}",
+                variant="default",
+                classes="view-btn",
+            )
             yield Static(
-                f"  oppure /save {self.image.image_id}",
+                f"  /save {self.image.image_id} | /view {self.image.image_id}",
                 id=f"status-{self.image.image_id}",
                 classes="image-hint",
             )
@@ -126,12 +136,12 @@ class ChatApp(App[None]):
     #chat-scroll {
         width: 1fr;
         height: 1fr;
-        padding: 1 2;
+        padding: 0 1;
         background: #11111b;
     }
 
     #users-panel {
-        width: 24;
+        width: 18;
         background: #181825;
         border-left: solid #313244;
         padding: 1;
@@ -151,7 +161,7 @@ class ChatApp(App[None]):
     .image-card {
         border: round #45475a;
         background: #181825;
-        padding: 1;
+        padding: 0 1;
         margin: 1 0;
         height: auto;
     }
@@ -172,6 +182,11 @@ class ChatApp(App[None]):
 
     .save-btn {
         min-width: 20;
+    }
+
+    .view-btn {
+        min-width: 11;
+        margin-left: 1;
     }
 
     .image-hint {
@@ -348,8 +363,8 @@ class ChatApp(App[None]):
             self._image_order.append(image_id)
 
             scroll = self.query_one("#chat-scroll", VerticalScroll)
-            avail_w = max(48, (scroll.size.width or self.size.width - 28) - 8)
-            avail_h = max(24, (scroll.size.height or self.size.height - 8) - 8)
+            avail_w = max(56, (scroll.size.width or self.size.width - 20) - 4)
+            avail_h = max(28, (scroll.size.height or self.size.height - 6) - 6)
             card = ImageCard(
                 rec,
                 ts=event.get("ts"),
@@ -364,6 +379,47 @@ class ChatApp(App[None]):
         if btn_id.startswith("save-"):
             image_id = btn_id.removeprefix("save-")
             await self._save_image_by_id(image_id)
+        elif btn_id.startswith("view-"):
+            image_id = btn_id.removeprefix("view-")
+            self._view_image_hd(image_id)
+
+    def _view_image_hd(self, image_id: str | None = None) -> None:
+        if not self._image_order:
+            self._append_system("Nessuna immagine ricevuta da visualizzare.")
+            return
+        target_id = image_id or self._image_order[-1]
+        rec = self._images.get(target_id)
+        if rec is None:
+            self._append_system(f"Immagine '{target_id}' non trovata.")
+            return
+
+        with self.suspend():
+            sys.stdout.write("\x1b[2J\x1b[H")
+            sys.stdout.flush()
+            if supports_kitty_graphics():
+                sys.stdout.buffer.write(build_kitty_graphics_payload(rec.raw_bytes))
+                sys.stdout.buffer.write(
+                    f"\n[{rec.image_id}] {rec.filename} ({rec.width}x{rec.height}) — Premi Invio per tornare alla chat...".encode(
+                        "utf-8"
+                    )
+                )
+                sys.stdout.buffer.flush()
+            else:
+                console = Console()
+                cols = max(40, console.size.width - 2)
+                rows = max(20, console.size.height - 4)
+                console.print(
+                    render_halfblock_preview(
+                        rec.raw_bytes, max_width=cols, max_height_rows=rows
+                    )
+                )
+                console.print(
+                    f"[{rec.image_id}] {rec.filename} ({rec.width}x{rec.height}) — Premi Invio per tornare alla chat..."
+                )
+            try:
+                input()
+            except (EOFError, KeyboardInterrupt):
+                pass
 
     async def _save_image_by_id(self, image_id: str | None = None) -> None:
         if not self._image_order:
@@ -483,9 +539,12 @@ class ChatApp(App[None]):
                 self._append_system(f"Cambio porta su {port_num}/TCP...")
                 await self.client.switch_port(port_num)
 
+        elif cmd == "/view":
+            self._view_image_hd(arg or None)
+
         elif cmd == "/help":
             self._append_system(
-                "Comandi: /users | /nick <nome> | /port <num> | /img <path> | /save [id] | /clear | /quit"
+                "Comandi: /users | /nick <nome> | /port <num> | /img <path> | /save [id] | /view [id] | /clear | /quit"
             )
 
         else:

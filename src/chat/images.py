@@ -164,6 +164,35 @@ def render_halfblock_preview(
         return text
 
 
+def supports_kitty_graphics() -> bool:
+    """Return True if the terminal supports the Kitty graphics protocol."""
+    if os.environ.get("KITTY_WINDOW_ID"):
+        return True
+    term = os.environ.get("TERM", "").lower()
+    term_prog = os.environ.get("TERM_PROGRAM", "").lower()
+    return "kitty" in term or term_prog in {"ghostty", "wezterm"}
+
+
+def build_kitty_graphics_payload(raw_bytes: bytes) -> bytes:
+    """Encode image bytes as chunked Kitty graphics APC sequences (in memory)."""
+    with Image.open(io.BytesIO(raw_bytes)) as img:
+        buf = io.BytesIO()
+        img.convert("RGBA").save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+
+    b64 = base64.b64encode(png_bytes).decode("ascii")
+    chunk_size = 4096
+    chunks = [b64[i : i + chunk_size] for i in range(0, len(b64), chunk_size)]
+    out: list[str] = []
+    for idx, chunk in enumerate(chunks):
+        more = 1 if idx < len(chunks) - 1 else 0
+        if idx == 0:
+            out.append(f"\x1b_Gf=100,a=T,m={more};{chunk}\x1b\\")
+        else:
+            out.append(f"\x1b_Gm={more};{chunk}\x1b\\")
+    return "".join(out).encode("ascii")
+
+
 def get_downloads_dir() -> Path:
     """Return ~/Downloads or xdg-user-dir DOWNLOAD if configured."""
     if shutil.which("xdg-user-dir"):
