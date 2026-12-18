@@ -39,6 +39,8 @@ def test_dragged_path_parsing_and_image_roundtrip(tmp_path: Path, monkeypatch) -
     escaped = str(img_path).replace(" ", "\\ ")
     assert parse_dragged_path(escaped) == img_path
     assert parse_dragged_path(f"file://{img_path}") == img_path
+    assert parse_dragged_path(f"'file://{img_path}'\r\n") == img_path
+    assert parse_dragged_path(str(img_path)) == img_path
     assert extract_image_path(f"'{img_path}'") == img_path
 
     # Chunking and in-memory decode + half-block preview

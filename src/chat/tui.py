@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from rich.text import Text
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -372,6 +373,13 @@ class ChatApp(App[None]):
             return
         self._append_system(f"Invio immagine '{filename}' ({len(chunks)} chunk)...")
         await self.client.send_image_chunks(filename, chunks)
+
+    async def on_paste(self, event: events.Paste) -> None:
+        """Auto-send dragged/pasted image files immediately on drop."""
+        if extract_image_path(event.text) is not None:
+            event.stop()
+            event.prevent_default()
+            await self._send_image_path(event.text)
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         raw = event.value

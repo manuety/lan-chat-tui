@@ -48,15 +48,29 @@ def parse_dragged_path(raw: str) -> Path | None:
     if not text:
         return None
 
-    # Handle file:// URIs pasted by some file managers.
-    if text.startswith("file://"):
-        parsed = urlparse(text)
-        candidate = Path(unquote(parsed.path))
+    # Handle multi-line drag-and-drop pastes (take first non-empty line).
+    if "\n" in text or "\r" in text:
+        for line in text.splitlines():
+            found = parse_dragged_path(line)
+            if found is not None:
+                return found
+
+    # Strip outer quotes first so 'file:///...' or "file:///..." also works.
+    unquoted = text
+    if (unquoted.startswith("'") and unquoted.endswith("'")) or (
+        unquoted.startswith('"') and unquoted.endswith('"')
+    ):
+        unquoted = unquoted[1:-1].strip()
+
+    # Handle file:// URIs pasted by file managers (Dolphin, Nautilus, Thunar).
+    if unquoted.startswith("file://"):
+        parsed = urlparse(unquoted)
+        candidate = Path(unquote(parsed.path)).expanduser()
         if candidate.is_file():
             return candidate
         return None
 
-    # Try shell-style unquoting first (handles '...' , "..." and \ ).
+    # Try shell-style unquoting (handles '...' , "..." and \ ).
     try:
         parts = shlex.split(text)
         if len(parts) == 1:
@@ -66,15 +80,11 @@ def parse_dragged_path(raw: str) -> Path | None:
     except ValueError:
         pass
 
-    # Fallback: strip matching quotes and unescape '\ '.
-    if (text.startswith("'") and text.endswith("'")) or (
-        text.startswith('"') and text.endswith('"')
-    ):
-        text = text[1:-1]
-    text = text.replace("\\ ", " ")
-    candidate = Path(text).expanduser()
-    if candidate.is_file():
-        return candidate
+    # Fallback: unescape '\ ' and check raw unquoted path (handles unquoted spaces).
+    for candidate_str in (unquoted.replace("\\ ", " "), unquoted):
+        candidate = Path(candidate_str).expanduser()
+        if candidate.is_file():
+            return candidate
     return None
 
 
