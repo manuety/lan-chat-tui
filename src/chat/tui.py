@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from rich.console import Console
@@ -223,6 +228,7 @@ class ChatApp(App[None]):
         self._images: dict[str, ReceivedImage] = {}
         self._image_order: list[str] = []
         self._image_counter = 0
+        self._preview_tmp_files: list[Path] = []
 
     def compose(self) -> ComposeResult:
         yield Static(" LAN Chat — Connessione in corso...", id="top-bar")
@@ -251,6 +257,11 @@ class ChatApp(App[None]):
     async def action_quit_chat(self) -> None:
         if self.client is not None:
             await self.client.stop()
+        for tmp in self._preview_tmp_files:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
         self.exit()
 
     async def action_clear_log(self) -> None:
@@ -393,10 +404,10 @@ class ChatApp(App[None]):
             self._append_system(f"Immagine '{target_id}' non trovata.")
             return
 
-        with self.suspend():
-            sys.stdout.write("\x1b[2J\x1b[H")
-            sys.stdout.flush()
-            if supports_kitty_graphics():
+        if supports_kitty_graphics():
+            with self.suspend():
+                sys.stdout.write("\x1b[2J\x1b[H")
+                sys.stdout.flush()
                 sys.stdout.buffer.write(build_kitty_graphics_payload(rec.raw_bytes))
                 sys.stdout.buffer.write(
                     f"\n[{rec.image_id}] {rec.filename} ({rec.width}x{rec.height}) — Premi Invio per tornare alla chat...".encode(
@@ -404,18 +415,48 @@ class ChatApp(App[None]):
                     )
                 )
                 sys.stdout.buffer.flush()
-            else:
-                console = Console()
-                cols = max(40, console.size.width - 2)
-                rows = max(20, console.size.height - 4)
-                console.print(
-                    render_halfblock_preview(
-                        rec.raw_bytes, max_width=cols, max_height_rows=rows
-                    )
+                try:
+                    input()
+                except (EOFError, KeyboardInterrupt):
+                    pass
+            return
+
+        if shutil.which("xdg-open"):
+            shm_dir = Path("/dev/shm") if Path("/dev/shm").is_dir() else Path(tempfile.gettempdir())
+            suffix = Path(rec.filename).suffix or ".png"
+            fd, tmp_name = tempfile.mkstemp(prefix=f"chat_{rec.image_id}_", suffix=suffix, dir=shm_dir)
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(rec.raw_bytes)
+                self._preview_tmp_files.append(tmp_path)
+                subprocess.Popen(
+                    ["xdg-open", str(tmp_path)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
-                console.print(
-                    f"[{rec.image_id}] {rec.filename} ({rec.width}x{rec.height}) — Premi Invio per tornare alla chat..."
+                self._append_system(
+                    f"Apertura {rec.image_id} ({rec.width}x{rec.height}) in HD nel visualizzatore..."
                 )
+                return
+            except OSError as exc:
+                tmp_path.unlink(missing_ok=True)
+                self._append_system(f"Errore apertura HD: {exc}")
+                return
+
+        with self.suspend():
+            console = Console()
+            cols = max(40, console.size.width - 2)
+            rows = max(20, console.size.height - 4)
+            console.print(
+                render_halfblock_preview(
+                    rec.raw_bytes, max_width=cols, max_height_rows=rows
+                )
+            )
+            console.print(
+                f"[{rec.image_id}] {rec.filename} ({rec.width}x{rec.height}) — Premi Invio per tornare alla chat..."
+            )
             try:
                 input()
             except (EOFError, KeyboardInterrupt):
