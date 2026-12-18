@@ -26,7 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-p",
         type=int,
         default=None,
-        help="Porta TCP preferita per l'host (default: 22 se libera, altrimenti 2222+).",
+        help="Porta TCP preferita per l'host (default: 2222).",
     )
     parser.add_argument(
         "--ssh",

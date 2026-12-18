@@ -52,13 +52,11 @@ async def bind_tcp_server(
     client_cb: Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]],
     preferred_port: int | None = None,
 ) -> tuple[asyncio.Server, int]:
-    """Bind a TCP server, trying port 22 only if sshd is not using it, else 2222+."""
+    """Bind a TCP server on port 2222 (or next free port) without conflicting with sshd:22."""
     candidates: list[int] = []
     if preferred_port is not None:
         candidates.append(preferred_port)
     else:
-        if not is_port_open("127.0.0.1", 22):
-            candidates.append(22)
         candidates.extend(DEFAULT_FALLBACK_PORTS)
 
     last_exc: OSError | None = None

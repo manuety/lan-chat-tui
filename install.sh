@@ -13,14 +13,15 @@ fi
 
 if command -v git >/dev/null 2>&1; then
   if [ -d "${INSTALL_DIR}/.git" ]; then
-    git -C "${INSTALL_DIR}" pull --ff-only
+    git -C "${INSTALL_DIR}" fetch --depth 1 origin main
+    git -C "${INSTALL_DIR}" reset --hard origin/main
   else
     mkdir -p "$(dirname "${INSTALL_DIR}")"
     git clone --depth 1 "${REPO_URL}" "${INSTALL_DIR}"
   fi
-  python3 -m pip install --user --break-system-packages --no-deps -e "${INSTALL_DIR}"
+  python3 -m pip install --user --break-system-packages --no-deps --upgrade -e "${INSTALL_DIR}"
 else
-  python3 -m pip install --user --break-system-packages --no-deps "git+${REPO_URL}"
+  python3 -m pip install --user --break-system-packages --no-deps --upgrade --force-reinstall "git+${REPO_URL}"
 fi
 
 echo

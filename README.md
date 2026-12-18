@@ -32,9 +32,9 @@
 
 ## Quick Install (One-Liner)
 
-### Option 1: Direct `pip` from GitHub
+### Option 1: Direct `pip` from GitHub (also updates existing install)
 ```bash
-pip install --user --break-system-packages --no-deps git+https://github.com/manuety/lan-chat-tui.git
+pip install --user --break-system-packages --no-deps --upgrade --force-reinstall git+https://github.com/manuety/lan-chat-tui.git
 ```
 
 ### Option 2: `curl` installer script
