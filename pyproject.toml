@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lan-chat-tui"
+version = "0.1.0"
+description = "Zero-config LAN/hotspot real-time terminal chat with image preview and Arch/Debian auto-setup"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+    { name = "Manu" }
+]
+dependencies = [
+    "textual>=0.80.0",
+    "rich>=13.0.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+mdns = ["zeroconf>=0.130.0"]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+chat = "chat.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
