@@ -74,6 +74,20 @@ class ImageCard(Vertical):
         status.update(f"  Salvata in: {path_str}")
 
 
+class ChatInput(Input):
+    """Input widget that intercepts dragged/pasted image paths immediately."""
+
+    async def _on_paste(self, event: events.Paste) -> None:
+        if extract_image_path(event.text) is not None:
+            event.stop()
+            event.prevent_default()
+            app = self.app
+            if isinstance(app, ChatApp):
+                await app._send_image_path(event.text)
+            return
+        await super()._on_paste(event)
+
+
 class ChatApp(App[None]):
     """Zero-config LAN Chat TUI."""
 
@@ -189,7 +203,7 @@ class ChatApp(App[None]):
             with Vertical(id="users-panel"):
                 yield Static("Utenti (0)", id="users-title")
                 yield Static("", id="users-list")
-        yield Input(
+        yield ChatInput(
             placeholder="Scrivi un messaggio, trascina un'immagine o usa /help...",
             id="chat-input",
         )
@@ -388,13 +402,14 @@ class ChatApp(App[None]):
         if not text:
             return
 
-        if text.startswith("/"):
-            await self._handle_command(text)
-            return
-
-        # Auto-detect dragged/pasted image path.
+        # Auto-detect dragged/pasted image path BEFORE slash-command check
+        # because absolute Linux paths start with '/'.
         if extract_image_path(text) is not None:
             await self._send_image_path(text)
+            return
+
+        if text.startswith("/"):
+            await self._handle_command(text)
             return
 
         if self.client is not None:
