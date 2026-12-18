@@ -223,6 +223,7 @@ async def discover_host(
     timeout: float = 0.85,
     discovery_port: int = DISCOVERY_PORT,
     ignore_host_id: str | None = None,
+    tcp_port: int = 2222,
 ) -> DiscoveredHost | None:
     """Probe the LAN/hotspot for an active chat host."""
     loop = asyncio.get_running_loop()
@@ -308,7 +309,7 @@ async def discover_host(
 
     if not candidates:
         tcp_found = await _scan_tcp_subnet(
-            port=2222, ignore_host_id=ignore_host_id
+            port=tcp_port, ignore_host_id=ignore_host_id
         )
         if tcp_found is not None:
             return tcp_found

@@ -80,6 +80,7 @@ chat --port 2222    # Prefer a specific TCP port when hosting
 | --- | --- |
 | `/users` | List connected users |
 | `/nick <name>` | Change your nickname |
+| `/port <num>` | Switch TCP port on the fly (e.g. `/port 2222`) |
 | `/img <path>` | Send an image in chunks (or drag & drop the file) |
 | `/save [id]` | Save `id` (e.g. `img1`) or latest image to `Downloads` |
 | `/clear` | Clear chat scrollback |

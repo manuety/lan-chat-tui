@@ -426,9 +426,22 @@ class ChatApp(App[None]):
         elif cmd == "/save":
             await self._save_image_by_id(arg or None)
 
+        elif cmd == "/port":
+            cleaned = arg.strip().strip('"').strip("'")
+            if not cleaned.isdigit():
+                self._append_system("Uso: /port <numero> (es. /port 2222)")
+                return
+            port_num = int(cleaned)
+            if not (1 <= port_num <= 65535):
+                self._append_system("Porta non valida (usa un numero tra 1 e 65535).")
+                return
+            if self.client is not None:
+                self._append_system(f"Cambio porta su {port_num}/TCP...")
+                await self.client.switch_port(port_num)
+
         elif cmd == "/help":
             self._append_system(
-                "Comandi: /users | /nick <nome> | /img <path> | /save [id] | /clear | /quit"
+                "Comandi: /users | /nick <nome> | /port <num> | /img <path> | /save [id] | /clear | /quit"
             )
 
         else:

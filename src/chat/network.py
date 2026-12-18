@@ -482,7 +482,10 @@ class ChatClient:
         await self.on_event(
             make_system_event("Ricerca stanza chat sulla rete locale...")
         )
-        host = await discover_host(discovery_port=self.discovery_port)
+        host = await discover_host(
+            discovery_port=self.discovery_port,
+            tcp_port=self.preferred_port or 2222,
+        )
 
         target_ip = "127.0.0.1"
         target_port = 0
@@ -694,6 +697,28 @@ class ChatClient:
         if self._writer is None:
             return
         await self._send_raw({"type": "nick", "nick": new_nick})
+
+    async def switch_port(self, new_port: int) -> None:
+        """Switch to a different TCP port cleanly, preserving host history if hosting."""
+        self.preferred_port = new_port
+        saved_history: list[dict[str, Any]] = []
+        if self.local_host is not None:
+            saved_history = list(self.local_host._history)
+            await self.local_host.stop()
+            self.local_host = ChatHost(
+                preferred_port=new_port,
+                discovery_port=self.discovery_port,
+            )
+            self.local_host._history.extend(saved_history)
+            await self.local_host.start()
+
+        if self._writer is not None:
+            try:
+                self._writer.close()
+                await self._writer.wait_closed()
+            except OSError:
+                pass
+            self._writer = None
 
     async def send_image_chunks(
         self,
