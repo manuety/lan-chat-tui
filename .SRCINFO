@@ -1,0 +1,20 @@
+pkgbase = chatui
+	pkgdesc = Zero-config LAN/hotspot real-time terminal chat with image preview
+	pkgver = 0.1.8
+	pkgrel = 1
+	url = https://github.com/manuety/lan-chat-tui
+	arch = any
+	license = MIT
+	makedepends = git
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-setuptools
+	depends = python
+	depends = python-textual
+	depends = python-rich
+	depends = python-pillow
+	optdepends = python-zeroconf: mDNS discovery support
+	source = git+https://github.com/manuety/lan-chat-tui.git
+	sha256sums = SKIP
+
+pkgname = chatui
